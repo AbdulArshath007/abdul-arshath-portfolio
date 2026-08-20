@@ -10,6 +10,18 @@ const asset = (file: string) => `${import.meta.env.BASE_URL}assets/${file}`;
 
 type MenuItem = { id: string; label: string; description: string; index: string };
 
+const entryAssets = [
+  asset("abdul-entry-desktop.png"),
+  asset("abdul-entry-mobile.png"),
+  asset("abdul-split-a-mark.png"),
+  asset("abdul-hero-cutpaper.jpg"),
+  asset("route-01-signal-monochrome.png"),
+  asset("route-02-profile-monochrome.png"),
+  asset("route-03-work-monochrome.png"),
+  asset("route-04-system-monochrome.png"),
+  asset("route-05-github-monochrome.png"),
+];
+
 const menuItems: MenuItem[] = [
   { id: "signal", label: "Home", description: "Start here", index: "01" },
   { id: "profile", label: "About", description: "Who I am", index: "02" },
@@ -73,6 +85,7 @@ function RouteVisual({ image, alt, variant }: RouteVisualProps) {
 export default function Home() {
   const [active, setActive] = useState("signal");
   const [wipeKey, setWipeKey] = useState(0);
+  const [entryStage, setEntryStage] = useState<"loading" | "entry" | "portfolio">("loading");
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
   const deckButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const orderedSections = useMemo(() => menuItems.map((item) => item.id), []);
@@ -88,6 +101,27 @@ export default function Home() {
     orderedSections.forEach((id) => { const section = sectionRefs.current[id]; if (section) observer.observe(section); });
     return () => observer.disconnect();
   }, [orderedSections]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const preload = (src: string) => new Promise<void>((resolve) => {
+      const image = new Image();
+      image.onload = () => resolve();
+      image.onerror = () => resolve();
+      image.src = src;
+    });
+    const minimumLoadTime = new Promise<void>((resolve) => window.setTimeout(resolve, 820));
+    const fontsReady = document.fonts?.ready ?? Promise.resolve();
+    const windowLoaded = new Promise<void>((resolve) => {
+      if (document.readyState === "complete") resolve();
+      else window.addEventListener("load", () => resolve(), { once: true });
+    });
+
+    Promise.all([...entryAssets.map(preload), minimumLoadTime, fontsReady, windowLoaded])
+      .then(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+      .then(() => { if (!cancelled) setEntryStage("entry"); });
+    return () => { cancelled = true; };
+  }, []);
 
   const moveTo = (id: string) => {
     setActive(id);
@@ -109,8 +143,21 @@ export default function Home() {
     }
   };
 
+  const enterPortfolio = () => {
+    window.scrollTo(0, 0);
+    setEntryStage("portfolio");
+  };
+
+  const returnToMainMenu = () => {
+    setActive("signal");
+    setWipeKey(0);
+    window.scrollTo(0, 0);
+    setEntryStage("entry");
+  };
+
   return (
-    <main className="portfolio">
+    <div className="portfolio-shell">
+    <main className={`portfolio portfolio-ready ${entryStage === "portfolio" ? "portfolio-visible" : "portfolio-preloading"}`} aria-hidden={entryStage !== "portfolio"}>
       <div className="grain" aria-hidden="true" />
       <div className="side-signal" aria-hidden="true"><span>AA / INTERFACE &amp; SYSTEMS</span></div>
       <AnimatePresence>{wipeKey > 0 && <motion.div key={wipeKey} className="signal-wipe" initial={{ x: "-125%", skewX: -15 }} animate={{ x: "130%", skewX: -15 }} exit={{ opacity: 0 }} transition={{ duration: 0.42, ease: [0.23, 1, 0.32, 1] }} />}</AnimatePresence>
@@ -214,7 +261,13 @@ export default function Home() {
         <span className="route-state" aria-hidden="true"><b>ROUTE</b><i>05</i><em>CONTACT</em></span>
         <span className="route-stamp" aria-hidden="true"><img src={asset("abdul-split-a-mark.png")} alt="" /><b>AA</b></span>
       </section>
-      <footer className="footer-return"><button type="button" onClick={() => moveTo("signal")}><span>RETURN<br />TO TOP ↑</span></button></footer>
+      <footer className="footer-return">
+        <button type="button" className="footer-main-menu" onClick={returnToMainMenu}><span>RETURN TO<br />MAIN MENU ↖</span></button>
+        <button type="button" className="footer-top" onClick={() => moveTo("signal")}><span>RETURN<br />TO TOP ↑</span></button>
+      </footer>
     </main>
+    {entryStage === "loading" && <div className="entry-overlay"><div className="entry-loading" aria-label="Preparing portfolio"><div className="skeleton-rail" aria-hidden="true" /><header className="skeleton-header" aria-hidden="true"><i /><span /><b /></header><nav className="skeleton-nav" aria-hidden="true"><i /><i /><i /><i /><i /></nav><section className="skeleton-hero" aria-hidden="true"><div className="skeleton-copy"><i /><b /><b /><b /><span /><span /><em /></div><div className="skeleton-portrait" /></section><footer className="skeleton-footer" aria-hidden="true"><i /><i /></footer></div></div>}
+    {entryStage === "entry" && <div className="entry-overlay"><main className="entry-screen entry-screen-art-only"><picture><source media="(max-width: 800px)" srcSet={asset("abdul-entry-mobile.png")} /><img className="entry-scene" src={asset("abdul-entry-desktop.png")} alt="Original hero artwork created by Abdul Arshath" /></picture><button className="entry-art-action" type="button" onClick={enterPortfolio} aria-label="Enter portfolio" /></main></div>}
+    </div>
   );
 }
